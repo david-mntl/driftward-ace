@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Driftward Ace Pipeline</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="How I built Driftward Ace, a browser arcade game, with a crew of eleven AI agents.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,600;0,800;1,800;1,900&family=IBM+Plex+Sans:wght@400;500;600&family=Share+Tech+Mono&display=swap">
+<style>
+/* Layout: one left-aligned column of "cockpit glass" panels on deep space; the game's own screen palette (Mono Violet). */
+:root {
+  --ground: #08071c;
+  --glass: #0f0d2b;
+  --glass-2: #16133a;
+  --line: #29265c;
+  --ink: #ece6ff;
+  --ink-dim: #a9a1cf;
+  --violet: #9d6bff;
+  --violet-soft: #c9b5ff;
+  --cyan: #8be9ff;
+  --gold: #ffd166;
+  --rose: #ff8fc8;
+  --f-display: "Exo 2", "Trebuchet MS", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "Share Tech Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --r: 6px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(1px 1px at 12% 18%, #ffffff55 50%, transparent 51%),
+    radial-gradient(1px 1px at 72% 9%, #ffffff44 50%, transparent 51%),
+    radial-gradient(1px 1px at 38% 64%, #ffffff33 50%, transparent 51%),
+    radial-gradient(1px 1px at 88% 52%, #ffffff44 50%, transparent 51%),
+    radial-gradient(1px 1px at 22% 86%, #ffffff33 50%, transparent 51%),
+    radial-gradient(1px 1px at 61% 34%, #ffffff2a 50%, transparent 51%);
+  background-size: 420px 420px;
+}
+a { color: var(--cyan); text-underline-offset: 3px; }
+a:hover { color: var(--ink); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 2px; }
+.mono { font-family: var(--f-mono); }
+
+.wrap {
+  max-width: 1120px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+section { padding-block: 72px 0; }
+section:last-of-type { padding-bottom: 72px; }
+
+.eyebrow {
+  font-family: var(--f-mono); text-transform: uppercase; letter-spacing: .22em;
+  font-size: 12.5px; color: var(--cyan);
+}
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.1; }
+h2 { font-size: clamp(28px, 4vw, 40px); font-weight: 800; letter-spacing: .01em; }
+h3 { font-size: 20px; font-weight: 600; }
+.lede { color: var(--ink-dim); max-width: 64ch; margin: 14px 0 0; font-size: 17px; }
+.sec-head { display: grid; gap: 8px; margin-bottom: 28px; }
+
+/* Glass panel with the game's corner brackets */
+.glass {
+  position: relative; background: var(--glass); border: 1px solid var(--line); border-radius: var(--r);
+}
+.brackets::before, .brackets::after {
+  content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none; z-index: 1;
+  border-color: var(--cyan); border-style: solid; opacity: .8;
+}
+.brackets::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-top-left-radius: var(--r); }
+.brackets::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; border-bottom-right-radius: var(--r); }
+
+/* ---------- Hero ---------- */
+.hero { padding-block: 56px 0; }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 40px; align-items: center; }
+.logo {
+  font-family: var(--f-display); font-style: italic; font-weight: 900;
+  font-size: clamp(40px, 5.4vw, 72px); line-height: .95; letter-spacing: .01em; margin: 14px 0 0;
+  background: linear-gradient(180deg, #f2ecff 0%, #c9b5ff 45%, #8a5cf6 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.ace { display: flex; gap: .9em; font-family: var(--f-display); font-style: italic; font-weight: 900; font-size: clamp(26px, 3.4vw, 40px); margin-top: 4px; }
+.ace span:nth-child(1) { color: var(--cyan); }
+.ace span:nth-child(2) { color: var(--violet-soft); }
+.ace span:nth-child(3) { color: var(--gold); }
+.hero h1.tagline { font-family: var(--f-body); font-weight: 500; font-size: clamp(19px, 2.2vw, 23px); line-height: 1.4; margin-top: 26px; max-width: 32ch; color: var(--ink); }
+.hero p { color: var(--ink-dim); max-width: 54ch; margin: 14px 0 0; }
+
+.clip { margin: 0; overflow: hidden; }
+.clip video { display: block; width: 100%; max-width: 100%; height: auto; aspect-ratio: 5 / 3; border-radius: var(--r); background: var(--glass); }
+.clip figcaption { padding: 10px 14px; font-family: var(--f-mono); font-size: 12px; color: var(--ink-dim); border-top: 1px solid var(--line); }
+
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 44px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.stat { padding: 18px 16px; display: grid; gap: 2px; }
+.stat + .stat { border-left: 1px solid var(--line); }
+.stat .n { font-family: var(--f-display); font-weight: 800; font-size: 32px; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.stat .l { font-size: 13.5px; color: var(--ink-dim); }
+
+/* ---------- Glossary ---------- */
+.gloss { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; margin: 0; }
+.term { background: var(--glass); padding: 18px 18px 20px; display: grid; gap: 6px; align-content: start; }
+.term dt { font-family: var(--f-mono); color: var(--gold); font-size: 15px; letter-spacing: .04em; }
+.term dd { margin: 0; color: var(--ink-dim); font-size: 14.5px; line-height: 1.55; }
+
+/* ---------- Pipeline ---------- */
+.track-wrap { overflow-x: auto; padding-bottom: 6px; }
+.track {
+  list-style: none; margin: 0; padding: 0; position: relative;
+  display: grid; grid-template-columns: repeat(8, minmax(110px, 1fr)); gap: 10px; min-width: 920px;
+}
+.track::before {
+  content: ""; position: absolute; left: 30px; right: 30px; top: 31px; height: 2px;
+  background: linear-gradient(90deg, var(--violet), var(--cyan) 60%, var(--gold));
+  opacity: .55;
+}
+.stop {
+  all: unset; box-sizing: border-box; cursor: pointer; display: grid; justify-items: center; text-align: center; gap: 8px;
+  width: 100%; padding: 0 4px 12px; border-radius: var(--r);
+}
+.stop:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.node {
+  position: relative; width: 62px; height: 62px; display: grid; place-items: center;
+  font-family: var(--f-mono); font-size: 15px; color: var(--ink);
+}
+.node::before {
+  content: ""; position: absolute; inset: 8px; border-radius: 50%;
+  background: var(--glass-2); border: 2px solid var(--line); transition: border-color .2s, background .2s;
+}
+.stop.gate .node::before { border-radius: 4px; transform: rotate(45deg); inset: 11px; border-color: #6b3c63; }
+.node span { position: relative; }
+.stop .name { font-family: var(--f-display); font-weight: 600; font-size: 16px; }
+.stop .who { font-size: 12.5px; color: var(--ink-dim); line-height: 1.35; }
+.stop:hover .node::before { border-color: var(--violet-soft); }
+.stop[aria-pressed="true"] .node::before { border-color: var(--cyan); background: #12304a; }
+.stop.gate[aria-pressed="true"] .node::before { border-color: var(--rose); background: #3a1736; }
+.stop[aria-pressed="true"] .name { color: var(--cyan); }
+.stop.gate[aria-pressed="true"] .name { color: var(--rose); }
+.legend { display: flex; flex-wrap: wrap; gap: 18px; margin: 14px 0 0; font-size: 13px; color: var(--ink-dim); }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 7px; vertical-align: -1px; border: 2px solid var(--line); background: var(--glass-2); }
+.legend .g { transform: rotate(45deg); border-color: #6b3c63; border-radius: 2px; }
+.legend .s { border-radius: 50%; }
+
+.detail { margin-top: 18px; padding: 26px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; }
+.detail .kicker { font-family: var(--f-mono); font-size: 12.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-dim); }
+.detail h3 { font-size: 28px; font-weight: 800; margin-top: 6px; }
+.detail .agent { color: var(--cyan); font-weight: 500; margin-top: 6px; }
+.detail.is-gate .agent { color: var(--rose); }
+.detail p { color: var(--ink-dim); margin: 12px 0 0; max-width: 52ch; }
+.facts { margin: 0; display: grid; gap: 14px; align-content: start; }
+.facts div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; padding-bottom: 14px; border-bottom: 1px dashed var(--line); }
+.facts div:last-child { border-bottom: 0; padding-bottom: 0; }
+.facts dt { font-family: var(--f-mono); font-size: 12.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-dim); padding-top: 2px; }
+.facts dd { margin: 0; font-size: 15px; min-width: 0; }
+.habit-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.habit-links a {
+  font-size: 13px; text-decoration: none; color: var(--violet-soft);
+  border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; background: var(--glass-2);
+}
+.habit-links a:hover { border-color: var(--violet-soft); color: var(--ink); }
+
+.note { margin: 22px 0 0; max-width: 72ch; color: var(--ink-dim); font-size: 15px; padding-left: 14px; border-left: 2px solid var(--gold); }
+
+.sidelanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
+.lane { padding: 20px 20px 22px; display: grid; gap: 10px; align-content: start; }
+.lane .tag { font-family: var(--f-mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+.lane p { margin: 0; color: var(--ink-dim); font-size: 14.5px; }
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.flow span { background: var(--glass-2); border: 1px solid var(--line); border-radius: 3px; padding: 2px 8px; }
+.flow em { font-style: normal; color: var(--cyan); }
+.flow .crit { border-color: #6b3c63; color: var(--rose); }
+
+/* ---------- Habits ---------- */
+.habits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.habit { padding: 20px 20px 22px; display: grid; grid-template-rows: auto auto 1fr; gap: 10px; transition: border-color .3s, box-shadow .3s; scroll-margin-top: 24px; }
+.habit .k { font-family: var(--f-mono); font-size: 12px; color: var(--ink-dim); letter-spacing: .1em; }
+.habit h3 { font-size: 18px; line-height: 1.25; }
+.habit p { margin: 0; color: var(--ink-dim); font-size: 14.5px; }
+.habit.flash { border-color: var(--cyan); box-shadow: 0 0 0 3px #8be9ff22; }
+
+/* ---------- Crew ---------- */
+.crew { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.crew-col { padding: 20px; }
+.crew-col h3 { font-size: 15px; font-family: var(--f-mono); font-weight: 400; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-dim); margin-bottom: 6px; }
+.crew-col ul { list-style: none; margin: 0; padding: 0; }
+.crew-col li { padding: 12px 0; border-bottom: 1px dashed var(--line); display: grid; gap: 3px; }
+.crew-col li:last-child { border-bottom: 0; padding-bottom: 0; }
+.crew-col .nm { font-weight: 600; }
+.crew-col .crit .nm { color: var(--rose); }
+.crew-col .jb { font-size: 14px; color: var(--ink-dim); }
+
+/* ---------- My part + tools ---------- */
+.two { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
+.mine { padding: 24px; }
+.mine h2 { font-size: 28px; margin-top: 8px; }
+.mine ul { margin: 14px 0 0; padding-left: 18px; color: var(--ink-dim); display: grid; gap: 8px; }
+.mine li::marker { color: var(--gold); }
+.tools { padding: 24px; }
+.tools dl { margin: 14px 0 0; display: grid; gap: 12px; }
+.tools div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; }
+.tools dt { font-family: var(--f-mono); color: var(--cyan); font-size: 14px; }
+.tools dd { margin: 0; color: var(--ink-dim); font-size: 14.5px; }
+
+footer { border-top: 1px solid var(--line); margin-top: 72px; }
+footer .wrap { padding-block: 28px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; color: var(--ink-dim); font-size: 14px; }
+footer .mono { color: var(--violet-soft); }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 980px) {
+  .hero-grid, .detail, .two { grid-template-columns: minmax(0, 1fr); }
+  .habits, .gloss { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .crew, .sidelanes { grid-template-columns: minmax(0, 1fr); }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat:nth-child(3) { border-left: 0; }
+  .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
+}
+@media (max-width: 620px) {
+  section { padding-block: 56px 0; }
+  .habits, .gloss { grid-template-columns: minmax(0, 1fr); }
+  .detail { padding: 20px; }
+  .facts div, .tools div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .habit, .node::before { transition: none; }
+}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <div class="eyebrow">Course project · Multi-Agent AI for Game Development</div>
+        <div class="logo" aria-label="Driftward Ace">DRIFTWARD</div>
+        <div class="ace" aria-hidden="true"><span>A</span><span>C</span><span>E</span></div>
+        <h1 class="tagline">I designed the game. A crew of eleven AI agents built it with me.</h1>
+        <p>Driftward Ace is an endless arcade dodger that runs in the browser. Gravity pulls your ship down, the arrow keys push back, and there are no weapons. I set the direction and made the final calls. The agents planned, coded and tested the game, and checked each other's work along the way.</p>
+      </div>
+      <figure class="glass brackets clip">
+        <video id="clip" src="media/gameplay.mp4" poster="media/gameplay-poster.jpg" autoplay muted loop playsinline preload="auto" aria-label="Gameplay: the ship dodges fireballs, electric balls and chain lightning, then a level-up banner appears."></video>
+        <figcaption>A few seconds from a real run</figcaption>
+      </figure>
+    </div>
+
+    <div class="stats" aria-label="Project in numbers">
+      <div class="stat"><span class="n">6 weeks</span><span class="l">from the first commit to v1.0.0</span></div>
+      <div class="stat"><span class="n">11</span><span class="l">AI agents, one job each</span></div>
+      <div class="stat"><span class="n">~900</span><span class="l">automated tests</span></div>
+      <div class="stat"><span class="n">164</span><span class="l">design decisions written down with the reason</span></div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="words">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow">A few words first</div>
+        <h2>What these terms mean here</h2>
+      </div>
+      <dl class="gloss">
+        <div class="term"><dt>GDD</dt><dd>The Game Design Document: the rulebook of the game, with every rule and number in it. It's the source of truth. When anything disagrees with it, the GDD wins.</dd></div>
+        <div class="term"><dt>Director</dt><dd>Me, the developer. I decide what goes into the game and approve what comes out.</dd></div>
+        <div class="term"><dt>Agent</dt><dd>An AI with one job. Every agent follows the contracts.</dd></div>
+        <div class="term"><dt>Contract</dt><dd>The technical spec for a feature, written from the GDD. The code has to match it.</dd></div>
+        <div class="term"><dt>Task</dt><dd>One piece of work, with one owner and a clear way to check that it's done.</dd></div>
+        <div class="term"><dt>Report</dt><dd>How the agents talk to each other. Each agent writes down what it did, and the next one picks up from there.</dd></div>
+        <div class="term"><dt>Gate</dt><dd>A step that can stop the work and send it back.</dd></div>
+        <div class="term"><dt>Pipeline</dt><dd>The route a feature takes, from an idea to something you can play.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="pipeline">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow">The pipeline</div>
+        <h2>From an idea to a build you can play</h2>
+        <p class="lede">A feature passes through eight steps. The agents talk only through reports: each one reads the reports that came before, does its job and writes its own. Click a step to see what happens there.</p>
+      </div>
+
+      <div class="track-wrap">
+        <ol class="track" id="track"></ol>
+      </div>
+      <div class="legend"><span><i class="s"></i>step: does the work</span><span><i class="g"></i>gate: can send the work back</span></div>
+
+      <div class="glass brackets detail" id="detail" aria-live="polite"></div>
+
+      <p class="note">The bigger features went through all eight steps. Small changes, polish and tuning I made directly with Claude Code. The full pipeline takes time, and it pays off where a mistake is expensive.</p>
+
+      <div class="sidelanes">
+        <div class="glass lane">
+          <span class="tag">Levels</span>
+          <h3>Waves drafted by an agent, checked by a bot</h3>
+          <p>The Wave Designer drafts a wave of hazards. A checker plays it with the game's real physics and rejects it if a hazard comes without enough warning or there's no way through. I finish the good ones in a wave editor the agents built for me.</p>
+          <div class="flow"><span>Draft</span><em>→</em><span class="crit">Bot check</span><em>→</em><span>I finish it</span></div>
+          <div class="habit-links" style="margin-top:4px"><a href="#h-fit" data-h="h-fit">New content fits the game</a></div>
+        </div>
+        <div class="glass lane">
+          <span class="tag">Art</span>
+          <h3>Make, score, improve</h3>
+          <p>One agent draws a sprite. A critic agent scores it against the art rules in the GDD and explains each score. The first agent improves it, for up to three rounds. Nothing goes into the game until I approve it.</p>
+          <div class="flow"><span>Make</span><em>→</em><span class="crit">Score</span><em>→</em><span>Improve</span><em>↺ up to 3</em></div>
+          <div class="habit-links" style="margin-top:4px"><a href="#h-look" data-h="h-look">A critic guards the look</a></div>
+        </div>
+        <div class="glass lane">
+          <span class="tag">Before release</span>
+          <h3>Bots that try to break the game</h3>
+          <p>Ten bots play the game thousands of times faster than a person. Some hug the walls, some fly straight into hazards. A checker watches every frame for anything the GDD says can't happen. The first hunt found a way for a floating island to push the ship through a solid obstacle, and I fixed it before release.</p>
+          <div class="flow"><span>10 bots</span><em>→</em><span class="crit">Rule check</span><em>→</em><span>Bug list</span></div>
+          <div class="habit-links" style="margin-top:4px"><a href="#h-trouble" data-h="h-trouble">Testers look for trouble</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="habits">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow">What made it work</div>
+        <h2>Eight habits of the crew</h2>
+        <p class="lede">These are the parts of the setup that kept the agents' work reliable, and the ones I'd build again.</p>
+      </div>
+      <div class="habits">
+        <article class="glass habit" id="h-gdd"><span class="k">01</span><h3>The GDD gives the orders</h3><p>Agents read the design document before they act. Every value in it is marked as final, a first guess, or missing. Missing means stop and ask me.</p></article>
+        <article class="glass habit" id="h-job"><span class="k">02</span><h3>Every agent has one job</h3><p>Each agent has a short written definition of its job and what's off limits. When something goes wrong, it's clear whose job it was.</p></article>
+        <article class="glass habit" id="h-gaps"><span class="k">03</span><h3>Gaps get flagged</h3><p>When the GDD doesn't answer a question, no agent fills in a guess. The question goes on a list and waits for my answer.</p></article>
+        <article class="glass habit" id="h-fit"><span class="k">04</span><h3>New content fits the game</h3><p>Levels, art and in-game text follow the rules in the GDD and the contracts, so new work looks and plays like the rest of the game.</p></article>
+        <article class="glass habit" id="h-check"><span class="k">05</span><h3>Every step gets checked</h3><p>Work is reviewed, fixed and checked again. A limit on fix rounds stops it from going in circles, and every change also runs through automated checks on GitHub.</p></article>
+        <article class="glass habit" id="h-trouble"><span class="k">06</span><h3>Testers look for trouble</h3><p>QA keeps going after the planned tests pass and hunts for edge cases on purpose. Before release, bots hunt for the bugs nobody has reported yet.</p></article>
+        <article class="glass habit" id="h-look"><span class="k">07</span><h3>A critic guards the look</h3><p>A separate agent judges every piece of art against the style rules and explains each score. It gives advice, and I make the call.</p></article>
+        <article class="glass habit" id="h-run"><span class="k">08</span><h3>One command per feature</h3><p>One command takes a feature from its tasks to a playable build and stops at the first real problem. I only step in when a decision is mine to make.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="crew">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow">Who's who</div>
+        <h2>The crew</h2>
+        <p class="lede">Eleven agents. The ones in pink judge work and never build it.</p>
+      </div>
+      <div class="crew">
+        <div class="glass crew-col">
+          <h3>Plan</h3>
+          <ul>
+            <li class="crit"><span class="nm">Scope Guardian</span><span class="jb">Turns my ideas into clear features and checks them against the GDD.</span></li>
+            <li><span class="nm">Architect</span><span class="jb">Writes the contracts and splits each feature into tasks.</span></li>
+            <li><span class="nm">Wave Designer</span><span class="jb">Drafts waves of hazards for me to finish.</span></li>
+            <li><span class="nm">Trainer</span><span class="jb">Writes and improves the other agents' instructions.</span></li>
+          </ul>
+        </div>
+        <div class="glass crew-col">
+          <h3>Build</h3>
+          <ul>
+            <li><span class="nm">Gameplay Implementer</span><span class="jb">Builds the game rules: movement, collisions, lives and score.</span></li>
+            <li><span class="nm">UI Developer</span><span class="jb">Builds what you see on screen: the HUD, menus and animations.</span></li>
+            <li><span class="nm">Art &amp; Audio Engineer</span><span class="jb">Draws the sprites with code.</span></li>
+            <li><span class="nm">Integration Engineer</span><span class="jb">Puts the pieces together and tests them in a real browser.</span></li>
+          </ul>
+        </div>
+        <div class="glass crew-col">
+          <h3>Check</h3>
+          <ul>
+            <li class="crit"><span class="nm">Implementation Reviewer</span><span class="jb">Reads every change against its contract.</span></li>
+            <li class="crit"><span class="nm">QA Engineer</span><span class="jb">Runs the tests, writes new ones and hunts for bugs.</span></li>
+            <li class="crit"><span class="nm">UI Art Critic</span><span class="jb">Scores the art and says what to improve.</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="mine">
+    <div class="wrap">
+      <div class="two">
+        <div class="glass mine">
+          <div class="eyebrow">My part</div>
+          <h2>What I did myself</h2>
+          <ul>
+            <li>I set the vision and own the GDD, the document every agent works from.</li>
+            <li>I had the final say on every feature, from the first idea to the close-out.</li>
+            <li>I played the game constantly and tuned how it feels by hand.</li>
+            <li>When an agent made a mistake, I fixed its instructions so the mistake wouldn't come back.</li>
+          </ul>
+        </div>
+        <div class="glass tools">
+          <div class="eyebrow">Built with</div>
+          <dl>
+            <div><dt>Agents</dt><dd>Claude Code</dd></div>
+            <div><dt>Tickets</dt><dd>Linear, kept up to date by the agents</dd></div>
+            <div><dt>Browser tests</dt><dd>Playwright</dd></div>
+            <div><dt>Game</dt><dd>Python and pygame-ce, built for the browser with pygbag</dd></div>
+            <div><dt>Checks</dt><dd>GitHub Actions on every pull request</dd></div>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Driftward Ace</span>
+    <a class="mono" href="https://github.com/david-mntl/driftward-ace">github.com/david-mntl/driftward-ace</a>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* Respect reduced motion: no autoplay, offer controls instead. */
+  var clip = document.getElementById("clip");
+  if (reduce && clip) { clip.removeAttribute("autoplay"); clip.pause(); clip.controls = true; }
+
+  /* ---------- Pipeline data ---------- */
+  var STAGES = [
+    { name: "Idea", who: "Me", gate: false,
+      agent: "Me, the developer",
+      text: "Every feature starts as an idea of mine, usually a few sentences about what the player should feel.",
+      from: "Playing the game.",
+      hands: "The idea, in plain words.",
+      habits: ["h-gdd"] },
+    { name: "Scope", who: "Scope Guardian", gate: true,
+      agent: "Scope Guardian",
+      text: "Talks the idea through with me and checks it against the GDD, the source of truth. It cuts the idea down to one clear feature and opens a ticket for it.",
+      from: "My idea and the GDD.",
+      hands: "A short report that describes the feature.",
+      stops: "The idea doesn't fit the game, or I don't approve it.",
+      habits: ["h-gdd", "h-job"] },
+    { name: "Design", who: "Architect", gate: false,
+      agent: "Architect",
+      text: "Writes the contracts, with every specification the code needs. Then it splits the work into tasks with one owner each. If the GDD is missing a value, it asks me before making one up.",
+      from: "The feature report and the GDD.",
+      hands: "The contracts and the tasks.",
+      habits: ["h-gaps", "h-fit"] },
+    { name: "Build", who: "Builders", gate: false,
+      agent: "Gameplay Implementer · UI Developer · Art & Audio Engineer",
+      text: "Each builder takes its task and makes what the contract asks for. If the contract and the GDD disagree, the builder stops and flags it.",
+      from: "Its task and the contract.",
+      hands: "The finished work and a report on it.",
+      habits: ["h-job", "h-gaps"] },
+    { name: "Review", who: "Reviewer", gate: false,
+      agent: "Implementation Reviewer",
+      text: "Reads the code against the contract and lists what needs fixing. The builder fixes it, and the reviewer looks again. There are at most two fix rounds.",
+      from: "The code and the contract.",
+      hands: "A review report.",
+      habits: ["h-check"] },
+    { name: "QA", who: "QA Engineer", gate: true,
+      agent: "QA Engineer",
+      text: "Runs all the automated tests and checks that the task does what it promised. Then it goes looking for edge cases, and it adds a test whenever it finds a gap.",
+      from: "The finished work and its reports.",
+      hands: "A test report and new tests.",
+      stops: "Something fails. The bug goes back to whoever built it, and QA tests again.",
+      habits: ["h-trouble", "h-check"] },
+    { name: "Integrate", who: "Integration Eng.", gate: true,
+      agent: "Integration Engineer",
+      text: "Puts the feature into the game, builds the browser version and plays it in a real browser. Python runs slowly in a browser, so it checks the frame rate too.",
+      from: "Every report of the feature.",
+      hands: "A playable build and a report.",
+      stops: "The game breaks or stutters in the browser.",
+      habits: ["h-run", "h-check"] },
+    { name: "Close-out", who: "Me", gate: false,
+      agent: "Me, the developer",
+      text: "I go through the open notes from the review and the browser test and decide on each one. Then the contracts are locked, the tickets close, and the change goes through the automated checks on GitHub.",
+      from: "A summary of what's still open.",
+      hands: "A finished feature.",
+      habits: ["h-run", "h-job"] }
+  ];
+  var HABIT_NAMES = {
+    "h-gdd": "The GDD gives the orders", "h-job": "Every agent has one job",
+    "h-gaps": "Gaps get flagged", "h-fit": "New content fits the game",
+    "h-check": "Every step gets checked", "h-trouble": "Testers look for trouble",
+    "h-look": "A critic guards the look", "h-run": "One command per feature"
+  };
+
+  var track = document.getElementById("track");
+  var detail = document.getElementById("detail");
+  var buttons = [];
+
+  STAGES.forEach(function (s, i) {
+    var li = document.createElement("li");
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "stop" + (s.gate ? " gate" : "");
+    b.setAttribute("aria-pressed", "false");
+    b.innerHTML = '<span class="node"><span>' + String(i + 1).padStart(2, "0") + '</span></span>' +
+      '<span class="name">' + s.name + '</span><span class="who">' + s.who + '</span>';
+    b.addEventListener("click", function () { select(i); });
+    li.appendChild(b);
+    track.appendChild(li);
+    buttons.push(b);
+  });
+
+  function select(i) {
+    var s = STAGES[i];
+    buttons.forEach(function (b, j) { b.setAttribute("aria-pressed", j === i ? "true" : "false"); });
+    detail.classList.toggle("is-gate", s.gate);
+    var links = s.habits.map(function (h) { return '<a href="#' + h + '" data-h="' + h + '">' + HABIT_NAMES[h] + '</a>'; }).join("");
+    detail.innerHTML =
+      '<div><div class="kicker">Step ' + (i + 1) + ' of 8' + (s.gate ? " · gate" : "") + '</div>' +
+      '<h3>' + s.name + '</h3><div class="agent">' + s.agent + '</div><p>' + s.text + '</p>' +
+      '<div class="habit-links">' + links + '</div></div>' +
+      '<dl class="facts">' +
+        '<div><dt>Works from</dt><dd>' + s.from + '</dd></div>' +
+        '<div><dt>Hands over</dt><dd>' + s.hands + '</dd></div>' +
+        (s.stops ? '<div><dt>Sends back</dt><dd>' + s.stops + '</dd></div>' : '') +
+      '</dl>';
+  }
+  select(1);
+
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[data-h]");
+    if (!a) return;
+    var card = document.getElementById(a.getAttribute("data-h"));
+    if (!card) return;
+    card.classList.remove("flash");
+    void card.offsetWidth;
+    card.classList.add("flash");
+    setTimeout(function () { card.classList.remove("flash"); }, 1800);
+  });
+})();
+</script>
+</body>
+</html>
