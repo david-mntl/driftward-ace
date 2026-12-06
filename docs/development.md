@@ -42,3 +42,24 @@ The **Version bump** check fails a pull request that changes a shipped file (any
 After a merge to main, the commit is tagged `v<version>` if that tag doesn't exist yet.
 
 Run the check locally: `python .github/scripts/check_version_bump.py --base origin/main`.
+
+## Publishing on GitHub Pages
+
+The **Pages** workflow (`.github/workflows/pages.yml`) publishes two things on one site:
+
+- The game: https://david-mntl.github.io/driftward-ace/
+- The pipeline page: https://david-mntl.github.io/driftward-ace/pipeline.html
+
+It runs in three cases:
+
+- a push to main that changes `game/VERSION`, which means a new release of the game;
+- a push to main that changes the pipeline page: `docs/pipeline.html`, `docs/media/gameplay.mp4` or `docs/media/gameplay-poster.jpg`;
+- a manual run: Actions tab > Pages > Run workflow.
+
+Any other change on main leaves the published site as it is.
+
+GitHub Pages replaces the whole site on every deploy, so every run publishes both parts. The game is always built from its release: the commit tagged `v<version>`, the version in `game/VERSION`. Game changes merged with the `no-version-bump` label stay off the site until the next version. The pipeline page always comes from the latest main.
+
+To put the current game online, raise the version. On that push the release tag may not exist yet, so the workflow builds the pushed commit, which is the release commit.
+
+One-time setup in the repository: Settings > Pages > Build and deployment > Source: **GitHub Actions**.
