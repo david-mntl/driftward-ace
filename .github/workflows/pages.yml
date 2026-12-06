@@ -1,0 +1,123 @@
+# Publishes the released game and the pipeline page to GitHub Pages.
+#
+# GitHub Pages replaces the whole site on every deploy, so each run publishes both parts:
+#   - the game, always built from its release commit (tag v<version>), never from unreleased work on main;
+#   - the pipeline page, from the latest main.
+#
+# Runs when a push to main changes game/VERSION (a new game release) or one of the pipeline page's
+# files, and by hand from the Actions tab (Run workflow).
+# The game sits at the site root, the pipeline page at /pipeline.html.
+# One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
+# Actions are pinned to a commit SHA. The comment names the release.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - game/VERSION
+      - docs/pipeline.html
+      - docs/media/gameplay.mp4
+      - docs/media/gameplay-poster.jpg
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time. A newer run waits instead of cancelling a deploy halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Latest main, with history and tags, so the next step can find the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # The Version workflow tags each release v<version> on main. On the push that raises the
+      # version, that tag may not exist yet: the pushed commit is the release commit itself.
+      - name: Find the released game
+        id: release
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < game/VERSION)"
+          tag="v$version"
+          changed=""
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            changed="$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- game/VERSION 2>/dev/null || true)"
+          fi
+          if git rev-parse -q --verify "refs/tags/$tag^{commit}" > /dev/null; then
+            sha="$(git rev-parse "refs/tags/$tag^{commit}")"
+          elif [ -n "$changed" ]; then
+            sha="$GITHUB_SHA"
+          else
+            echo "::error::No release tag $tag. The Version workflow creates it when the version goes up on main."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Game: $tag at $sha"
+
+      - name: Check out the released game
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+          path: release
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: release/game/requirements.txt
+
+      - name: Install the release's pinned tools
+        run: pip install -r release/game/requirements.txt
+
+      # pygbag reads pygbag.ini from its working directory, so this runs from the release's root.
+      - name: Build the game (release v${{ steps.release.outputs.version }})
+        working-directory: release
+        run: python -m pygbag --template web/start.tmpl --archive game
+
+      # The start page loads game.tar.gz on every host so it must sit next to index.html.
+      - name: Add the game to the site
+        run: |
+          set -euo pipefail
+          mkdir -p _site
+          cp -r release/game/build/web/. _site/
+          test -f _site/index.html
+          test -f _site/game.tar.gz
+
+      - name: Add the pipeline page to the site
+        run: |
+          set -euo pipefail
+          mkdir -p _site/media
+          cp docs/pipeline.html _site/
+          cp docs/media/gameplay.mp4 docs/media/gameplay-poster.jpg _site/media/
+          ls -la _site _site/media
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
