@@ -1,44 +1,111 @@
-# driftward-ace
+<p align="center">
+  <img src="docs/media/banner.jpg" alt="Driftward Ace: a small ship drifting toward a black hole" width="100%">
+</p>
 
-## How to start the game (development, debug mode)
+<p align="center">
+  <b>I designed the game. A crew of eleven AI agents built it with me.</b><br>
+  Python · pygame-ce · WebAssembly (pygbag) · Claude Code · Linear · Playwright · GitHub Actions
+</p>
 
-1. Open the project in the dev container.
-2. If the workspace didn't load: File > Open Workspace from File, then pick `driftward-ace.code-workspace`.
-3. Press **F5**. It builds the game, starts the server and opens `http://localhost:6060/?debug=1` in your browser. Click the canvas to start.
-4. Stop with **Shift+F5** (or Ctrl+C in the terminal).
+<p align="center">
+  <a href="https://david-mntl.itch.io/driftward-ace"><img src="https://img.shields.io/badge/Play_on-itch.io-fa5c5c?style=for-the-badge&logo=itchdotio&logoColor=white" alt="Play on itch.io"></a>
+  &nbsp;
+  <a href="https://david-mntl.github.io/driftward-ace/"><img src="https://img.shields.io/badge/Play_on-GitHub_Pages-6e40c9?style=for-the-badge&logo=github&logoColor=white" alt="Play on GitHub Pages"></a>
+</p>
 
-## How to play one wave (debug mode)
+<p align="center">
+  The game is published on <a href="https://david-mntl.itch.io/driftward-ace">itch.io</a> and also runs on <a href="https://david-mntl.github.io/driftward-ace/">GitHub Pages</a>. Both play in any desktop browser, with no install.
+</p>
 
-Start the server at a wave from the terminal:
+<h2 align="center">See how the agents and I built the game</h2>
+
+<p align="center">
+  <a href="https://david-mntl.github.io/driftward-ace/pipeline.html">
+    <img src="docs/media/pipeline-preview.jpg" alt="The interactive pipeline page: eight steps from an idea to a playable build" width="88%">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://david-mntl.github.io/driftward-ace/pipeline.html"><b>Open the interactive pipeline →</b></a><br>
+  <sub>Eight steps from an idea to a playable build, the eleven agents behind them.</sub>
+</p>
+
+---
+
+## The game
+
+Driftward Ace is an endless dodger for the desktop browser. Gravity always pulls the ship down. The arrow keys push back, and the ship keeps drifting after you let go. There are no weapons. You survive by mastering momentum, and you score by flying close to danger.
+
+## Why this repo exists
+
+This project was made for the course **Multi-Agent AI for Game Development**.
+
+My role was the Director. I wrote the vision, owned the design and made every final call. The agents wrote the specs, the code, the tests and the art scripts. Each agent has one job, follows the contracts, and hands its work on through a written report.
+
+## How it was built
+
+```mermaid
+flowchart LR
+    D(["Me<br/>(Director)"]) -->|idea| SG{"Scope Guardian<br/>checks it against the GDD"}
+    SG -->|approved| AR["Architect<br/>contracts + tasks"]
+    AR --> B["Builders<br/>gameplay · UI · art"]
+    B --> IR["Reviewer"]
+    IR -->|fixes, max 2 rounds| B
+    IR --> QA{"QA<br/>tests + edge cases"}
+    QA -->|bug| B
+    QA -->|pass| IE{"Integration<br/>real browser"}
+    IE --> CO(["Me<br/>close-out"])
+
+    GDD[("GDD<br/>source of truth")] -.-> SG & AR & B & QA
+```
+
+- The GDD (Game Design Document) is the source of truth. Agents read it before they act, and when a value is missing they ask me before inventing one.
+- The agents talk through reports. Each one reads the reports that came before, does its one job and writes its own.
+- Every step gets checked. The reviewer reads the code against the contract, QA runs the tests and hunts for edge cases, and the Integration Engineer plays the build in a real browser.
+- One command runs a feature from its tasks to a playable build and stops at the first real problem.
+- Before release, ten bots play the game and a checker watches every frame for anything the GDD says can't happen.
+- The bigger features went through this full pipeline. Small changes, polish and tuning I made directly with Claude Code.
+
+## In numbers
+
+| | |
+|---|---|
+| Time | ~6 weeks, Oct to Nov 2026 |
+| Agents | 11, each defined in one Markdown file |
+| Paper trail | 85 code reviews, 138 QA reports, 164 logged design decisions |
+
+## Repository map
 
 ```
-game/scripts/start-driftward-ace.sh --wave w11
+.claude/
+  agents/          the 11 agent definitions (role, trigger, what each may touch)
+  skills/          /implement (feature pipeline) and /ui-art-loop (make, judge, refine)
+docs/
+  design/gdd/      the Game Design Document, the single source of truth
+  crew/roster.md   who owns what, and how work moves between agents
+  contracts/       technical specs and task files, written by the Architect
+  reports/         one report per step: scope, implementation, review, QA, integration
+  pipeline.html    the interactive pipeline page
+game/
+  core/            game rules: physics, hits, lives, score, hazards (pure and deterministic)
+  ui/              HUD, screens and animations
+  app/             main loop, loading, audio, saves
+  waves/           hand-made hazard waves (JSON)
+  tuning/          every gameplay value, editable without code changes
+  tests/           pytest suite and check.sh
+tools/
+  wave_check/      plays every wave with real physics and fails unfair ones
+  wave_editor/     desktop editor to play, scrub and tune waves
+  adversary/       bug-hunting bots and the browser performance probe
+  art/             scripts that draw the sprites
+scripts/           close-out and contract tools
+.github/           CI: lint, types, tests, wave bot, contract check, web build, Pages deploy
 ```
 
-- Give the wave's file name from `game/waves/` without `.json`, or just its start: `w11` finds `w11_lvl4_island`, `w4` finds `w4_lvl8_satellite`. A name that matches no wave lists them all.
-- Wait for the `Ready:` line at the bottom of the terminal, then open `http://localhost:6060` in your browser. It turns on debug mode and the wave by itself. Click the canvas, then pick Play.
-- `--wave` turns on debug mode, so `--debug` isn't needed with it.
-- The run starts 3 seconds before the level-up into the wave's level. The banner shows that level, then your wave plays. After it, the rest of that level and the levels after it play as normal. Retry starts at the same place.
-- A Level 1 wave (`w1`, `w2`) has no level-up: it starts after the 3 seconds.
-- During those 3 seconds the HUD shows Level 1 and the debug overlay shows the wave `debug_lead_in`.
+## Run it locally
 
-On desktop, without the browser, the full id is needed:
+To play online, use the itch.io or GitHub Pages links at the top. To run the game on your own machine, open the repo in the dev container and press **F5**. It builds the game, starts a local server and opens the game in your browser. Debug mode, single-wave runs and versioning are in [docs/development.md](docs/development.md).
 
-```
-cd game && DRIFTWARD_DEBUG=1 DRIFTWARD_WAVE=w11_lvl4_island python main.py
-```
+## Credits
 
-## Versioning
-
-The game's version is the one line in `game/VERSION`, such as `1.0.0`. The menu and its pages show it in the bottom-left corner as `v1.0.0`.
-
-Raise it in the pull request that changes the game:
-- **Middle number** for a new feature: `1.0.0` to `1.1.0`.
-- **Last number** for a fix: `1.1.0` to `1.1.1`.
-- **First number** for a big release.
-
-The **Version bump** check fails a pull request that changes a shipped file (anything pygbag packs from `game/`, plus `pygbag.ini` and `web/`) without raising the version. Changes to docs, tests, tools and scripts don't need a bump. To merge a shipped change and keep the version, add the label `no-version-bump` to the pull request. The check runs again by itself.
-
-After a merge to main, the commit is tagged `v<version>` if that tag doesn't exist yet.
-
-Run the check locally: `python .github/scripts/check_version_bump.py --base origin/main`.
+Music, sound, font and art credits are in [game/assets/CREDITS.md](game/assets/CREDITS.md) and on the game's Credits screen.
